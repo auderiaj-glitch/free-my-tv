@@ -1,5 +1,5 @@
 # Builds the APK of this branch and keeps it as a download on the run's page.
-# Signed with your own key when the two repository secrets exist (FREEMYTV_KEYSTORE_B64, FREEMYTV_KEYSTORE_PASS), so
+# Signed with your own key when the two repository secrets exist (FREEMYTV_KEY, FREEMYTV_PASS), so
 # updates install over each other; without them with a throwaway key, and every build needs a new install.
 name: APK
 
@@ -29,8 +29,8 @@ jobs:
         run: tools/check.sh android
       - name: Build
         env:
-          KEYSTORE_B64: ${{ secrets.FREEMYTV_KEYSTORE_B64 }}
-          KEYSTORE_PASS: ${{ secrets.FREEMYTV_KEYSTORE_PASS }}
+          KEYSTORE_B64: ${{ secrets.FREEMYTV_KEY }}
+          KEYSTORE_PASS: ${{ secrets.FREEMYTV_PASS }}
         run: |
           rm -f config.properties FreeMyTV.apk
           if [ -n "$KEYSTORE_B64" ]; then
@@ -39,7 +39,7 @@ jobs:
             echo "key text: ${#text} characters, $other that don't belong"
             while [ $(( ${#text} % 4 )) -ne 0 ]; do text="$text="; done
             if ! printf '%s' "$text" | base64 -d > "$RUNNER_TEMP/release.p12"; then
-              echo "::error::FREEMYTV_KEYSTORE_B64 is not base64."; exit 1
+              echo "::error::FREEMYTV_KEY is not base64."; exit 1
             fi
             # A PKCS12 file says its own length in its first bytes: anything after it isn't the key.
             head="$(od -An -tx1 -N4 "$RUNNER_TEMP/release.p12" | tr -d ' \n')"
@@ -51,7 +51,7 @@ jobs:
             pass="$(printf '%s' "$KEYSTORE_PASS" | tr -d ' \t\r\n')"
             if ! KSPASS="$pass" keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/release.p12" \
                 -storepass:env KSPASS > "$RUNNER_TEMP/list.txt" 2>&1; then
-              echo "::warning::The key doesn't open with FREEMYTV_KEYSTORE_PASS: this APK has a one-off key."
+              echo "::warning::The key doesn't open with FREEMYTV_PASS: this APK has a one-off key."
             else
               export FREEMYTV_KEYSTORE="$RUNNER_TEMP/release.p12" FREEMYTV_KEYSTORE_PASS="$pass"
             fi
