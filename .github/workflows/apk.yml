@@ -41,6 +41,7 @@ jobs:
             if ! printf '%s' "$text" | base64 -d > "$RUNNER_TEMP/release.p12"; then
               echo "::error::FREEMYTV_KEYSTORE_B64 is not base64."; exit 1
             fi
+            echo "key file: $(stat -c %s "$RUNNER_TEMP/release.p12") bytes, id $(sha256sum "$RUNNER_TEMP/release.p12" | cut -c1-8)"
             pass="$(printf '%s' "$KEYSTORE_PASS" | tr -d ' \t\r\n')"
             if ! KSPASS="$pass" keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/release.p12" \
                 -storepass:env KSPASS > "$RUNNER_TEMP/list.txt" 2>&1; then
