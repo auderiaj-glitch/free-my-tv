@@ -19,6 +19,7 @@ import android.content.SharedPreferences;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
+import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Matrix;
@@ -217,14 +218,13 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private boolean watchAllowed = true;
     private boolean watchLoaded;   // read at least once: before that, no "nothing half-watched"
     private String[] watchTitles, watchMetas;
-    // Trailer on top (Prefs.trailers()): the selected title large, with its trailer, and a row of small cards under it.
+    // Trailer on top (Prefs.trailers()): the selected title large over a row of small cards; OK plays its trailer.
     private static final float V_W = 711, V_H = 400, V_TOP = 162, SMALL_TOP = 594, SMALL_W = 270, SMALL_H = 152,
             SMALL_GAP = 28, STAGE_TEXT_W = 990, V_LEFT = CONTENT_R - V_W;
     private static final int SMALL_SHOWN = 6;
-    private static final long TRAILER_LOOKUP_MS = 700, TRAILER_MS = 2000;
+    private static final long TRAILER_LOOKUP_MS = 200;
     private boolean trailers;
-    private Trailer trailer;
-    private Object stageItem, trailerWanted;   // the Pick or WatchNext.Item on the stage; the one a trailer waits for
+        private Object stageItem, trailerWanted, trailerAsked;   // the Pick or WatchNext.Item on the stage; the one whose trailer is being looked up
     private Recs.Extra stageExtra;
     private String stageTitle = "", stageMeta = "";
     private StaticLayout stageText;
@@ -758,8 +758,6 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             addView(v);
         }
         setContentDescription("Free My TV");
-        setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);   // the trailer's player never takes the remote
-        trailer = new Trailer(this, heroLayer);
         recentLayer.setVisibility(INVISIBLE);
         drawerLayer.setVisibility(INVISIBLE);
         menuLayer.setVisibility(INVISIBLE);
@@ -1016,7 +1014,6 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         sheetLayer.setPivotY(height / 2f);
         place(toastLayer, 0, 0);
         recentLayer.layout(0, 0, width, height);
-        if (trailer != null) trailer.relayout();
     }
 
     private static void place(View v, int x, int y) {
@@ -3464,7 +3461,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                         okDown = true;
                         okHeld = false;
                         handler.removeCallbacks(holdStart);
-                        holdArmed = sheetOpen ? canHold(gridIndex) : canShelfMenu() || canReorder() || canHold();
+                        holdArmed = sheetOpen ? canHold(gridIndex) : canOpenCard() || canShelfMenu() || canReorder() || canHold();
                         if (holdArmed) handler.postDelayed(holdStart, HOLD_MS);
                     } else if (okDown && holdArmed && e.isLongPress()) {
                         hold();
@@ -3715,6 +3712,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             return;
         } else if (zone == Z_CARDS) {
             Recs.Pick p = cardIndex < cards.size() ? cards.get(cardIndex) : null;
+            if (p != null && trailers) {
+                click.open();
+                playTrailer(p);
+                return;
+            }
             if (p == null || p.pkg == null) return;
             it = HomeApps.app(p.pkg, Recs.serviceName(p), p.link);
             r = cardRects[cardIndex];
@@ -3757,7 +3759,12 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     // with that and the folders); on the shelf, the app is lifted to move; on a Continue Watching card, its menu opens
 
     private void hold() {
-        if (sheetOpen) {
+        if (canOpenCard()) {
+            okHeld = true;   // the release must not play the trailer too
+            holdArmed = false;
+            click.open();
+            openCard(cards.get(cardIndex));
+        } else if (sheetOpen) {
             if (wantsAppMenu(gridIndex)) showAppMenu();
             else toggleShelf();
         } else if (canShelfMenu()) {
@@ -5578,7 +5585,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return null;
     }
 
-    /** The one whose trailer may play: the title on the stage, wherever the focus is, with nothing over the home screen. */
+    /** The title on the stage: its synopsis and trailer are looked up ahead, so OK opens the trailer at once. */
     private Object trailerTarget() {
         if (!trailers || !running || sheetOpen || drawerOpen || menuOpen || reordering || appMenu != null || recentsOpen()) return null;
         return selected();
@@ -5587,21 +5594,16 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private void trailerSync() {
         Object now = trailerTarget();
         if (now == trailerWanted) return;
+        trailerAsked = null;   // moved on before the lookup came
         trailerWanted = now;
-        handler.removeCallbacks(trailerStart);
         handler.removeCallbacks(trailerLookup);
-        trailer.stop();
-        trailerTries = 0;
-        if (now == null) return;
-        handler.postDelayed(trailerLookup, TRAILER_LOOKUP_MS);
-        handler.postDelayed(trailerStart, TRAILER_MS);
+        if (now != null) handler.postDelayed(trailerLookup, TRAILER_LOOKUP_MS);
     }
 
     private void stopTrailer() {
         trailerWanted = null;
-        handler.removeCallbacks(trailerStart);
+        trailerAsked = null;
         handler.removeCallbacks(trailerLookup);
-        if (trailer != null) trailer.stop();
     }
 
     private static String extraKey(Object item) {
@@ -5611,7 +5613,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private final Runnable trailerLookup = new Runnable() {
         @Override public void run() {
             final Object item = trailerWanted;
-            if (item == null || extras.containsKey(extraKey(item))) return;
+            if (item == null) return;
+            if (extras.containsKey(extraKey(item))) return;
             final String key = extraKey(item);
             final Recs.Pick p = item instanceof Recs.Pick ? (Recs.Pick) item : null;
             final String name = p == null ? ((WatchNext.Item) item).title : p.title;
@@ -5622,11 +5625,17 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                     found = recs.extra(p == null || p.id <= 0 ? null : p.kind, p == null ? 0 : p.id, name);
                 } catch (java.io.IOException | org.json.JSONException | RuntimeException e) {
                     AppLog.w("trailer lookup: " + e.getMessage());
+                    handler.post(() -> {
+                        if (trailerAsked != item || trailerTarget() != item) return;
+                        trailerAsked = null;
+                        openCard((Recs.Pick) item);
+                    });
                     return;
                 }
                 final Recs.Extra e = found;
                 handler.post(() -> {
                     extras.put(key, e);
+                    if (trailerAsked == item && trailerTarget() == item) playTrailer((Recs.Pick) item);
                     if (stageItem != item) return;
                     stageItem = null;   // the synopsis came
                     heroDirty = true;
@@ -5636,25 +5645,48 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         }
     };
 
-    private final Runnable trailerStart = new Runnable() {
-        @Override public void run() {
-            Object item = trailerWanted;
-            if (item == null || item != trailerTarget()) return;
-            Recs.Extra e = extras.get(extraKey(item));
-            if (e == null) {   // still asking TMDB: look again shortly, a few times at most
-                if (++trailerTries < 8) handler.postDelayed(this, 500);
-                return;
-            }
-            trailerTries = 0;
-            if (e.video.isEmpty()) {
-                AppLog.w("trailer: TMDB has none for this title");
-                return;
-            }
-            trailer.play(e.video, Math.round(V_LEFT * k) + burnX, Math.round(V_TOP * k) + burnY,
-                    Math.round(V_W * k), Math.round(V_H * k));
+    /** OK on a pick's card: its trailer in YouTube. Without one, or without YouTube, the title opens as it used to. */
+    private void playTrailer(Recs.Pick p) {
+        Recs.Extra e = extras.get(extraKey(p));
+        if (e != null) {
+            trailerAsked = null;
+            if (e.video.isEmpty() || !openVideo(e.video)) openCard(p);
+            return;
         }
-    };
-    private int trailerTries;
+        trailerAsked = p;   // the lookup opens it when it comes
+        trailerWanted = p;
+        handler.removeCallbacks(trailerLookup);
+        handler.post(trailerLookup);
+    }
+
+    private boolean openVideo(String id) {
+        if (!id.matches("[A-Za-z0-9_-]{11}")) return false;
+        Uri video = Uri.parse("https://www.youtube.com/watch?v=" + id);
+        for (String pkg : new String[] {"com.google.android.youtube.tv", "com.amazon.firetv.youtube"}) {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, video).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (android.content.ActivityNotFoundException | SecurityException ex) {
+                AppLog.w("trailer: " + pkg + " " + ex.getClass().getSimpleName());
+            }
+        }
+        return false;
+    }
+
+    /** The title in its streaming app (holding OK, or OK where there is no trailer). */
+    private void openCard(Recs.Pick p) {
+        int i = cards.indexOf(p);
+        if (p.pkg == null || i < 0) return;
+        HomeApps.Item it = HomeApps.app(p.pkg, Recs.serviceName(p), p.link);
+        RectF r = cardRects[i];
+        boolean opened = HomeApps.open(activity, it, this, Math.round(r.left), Math.round(r.top),
+                Math.round(r.width()), Math.round(r.height()));
+        if (!opened) showToast(Ui.trf("Couldn't open {app}.", "app", it.label));
+    }
+
+    private boolean canOpenCard() {
+        return trailers && !sheetOpen && !drawerOpen && !menuOpen && zone == Z_CARDS && picksMode() && cardIndex < cards.size();
+    }
 
     private void prepareStage(Object item) {
         stageItem = item;
