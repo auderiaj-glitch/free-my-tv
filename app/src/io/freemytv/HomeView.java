@@ -217,6 +217,21 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private boolean watchAllowed = true;
     private boolean watchLoaded;   // read at least once: before that, no "nothing half-watched"
     private String[] watchTitles, watchMetas;
+    // Trailer on top (Prefs.trailers()): the selected title large, with its trailer, and a row of small cards under it.
+    private static final float V_W = 711, V_H = 400, V_TOP = 162, SMALL_TOP = 594, SMALL_W = 270, SMALL_H = 152,
+            SMALL_GAP = 28, STAGE_TEXT_W = 990, V_LEFT = CONTENT_R - V_W;
+    private static final int SMALL_SHOWN = 6;
+    private static final long TRAILER_LOOKUP_MS = 700, TRAILER_MS = 2000;
+    private boolean trailers;
+    private Trailer trailer;
+    private Object stageItem, trailerWanted;   // the Pick or WatchNext.Item on the stage; the one a trailer waits for
+    private Recs.Extra stageExtra;
+    private String stageTitle = "", stageMeta = "";
+    private StaticLayout stageText;
+    private int stageGen = -1;
+    private final Map<String, Recs.Extra> extras = new HashMap<>();
+    private final RectF videoRect = new RectF();
+    private TextPaint stageTitlePaint, stageBody;
     private float watchTextsK;
     private int watchTextsGen = -1;
     private LinearGradient watchSheen, watchRim;   // focus sheen and rim, made once per card size (not per frame)
@@ -743,6 +758,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             addView(v);
         }
         setContentDescription("Free My TV");
+        setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);   // the trailer's player never takes the remote
+        trailer = new Trailer(this, heroLayer);
         recentLayer.setVisibility(INVISIBLE);
         drawerLayer.setVisibility(INVISIBLE);
         menuLayer.setVisibility(INVISIBLE);
@@ -848,6 +865,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         if (!running) return;
         running = false;
         Plex.setListener(null);
+        stopTrailer();
+        handler.removeCallbacks(perfTick);
         handler.removeCallbacks(bgFollow);
         cancelReorder(true);
         if (recents != null) recents.closeNow();
@@ -997,6 +1016,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         sheetLayer.setPivotY(height / 2f);
         place(toastLayer, 0, 0);
         recentLayer.layout(0, 0, width, height);
+        if (trailer != null) trailer.relayout();
     }
 
     private static void place(View v, int x, int y) {
@@ -1074,6 +1094,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         lCardTitle = Ui.text(Ui.semibold, 31 * k, L_INK);
         lCardTitle.setLetterSpacing(0.012f);
         lCardMeta = Ui.text(Ui.medium, 25 * k, L_DIM);
+        stageTitlePaint = new TextPaint(Ui.text(Ui.semibold, 54 * k, L_INK));
+        stageBody = new TextPaint(Ui.text(Ui.medium, 27 * k, L_DIM));
         lQuote = Ui.numbers(Ui.regular, 21 * k, L_FAINT);
         lTip = Ui.text(Ui.semibold, 25 * k, L_INK);
         lTip.setTextAlign(Paint.Align.CENTER);
@@ -1146,6 +1168,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         long up = SystemClock.uptimeMillis();
 
         settleWhileSliding();
+        trailerSync();
         boolean tilesMoving = step(tileFocus, dt);
         boolean topReorderFrame = reorderTop && reorderAnim;
         if (reorderAnim) {
@@ -2267,7 +2290,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             x += tw + gap;
         }
         float cardsTop = CARDS_TOP * k, split = left + (right - left) * 0.585f;
-        boolean wx = Prefs.weather(), qt = Prefs.quotes() && HomeData.active().length > 0;
+        boolean wx = Prefs.weather(), qt = secondCard();
         // A card that is off gives its room to the other one.
         weatherCard.set(left, cardsTop, qt ? split - 16 * k : right, cardsTop + CARDS_H * k);
         quotesCard.set(wx ? split + 16 * k : left, cardsTop, right, cardsTop + CARDS_H * k);
@@ -2295,6 +2318,59 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         drawerDirty = true;
         readHome();
         readBluetooth(false);
+        handler.removeCallbacks(perfTick);
+        if (Prefs.performance()) perfTick.run();
+    }
+
+    // MARK: - Performance card
+
+    private static final long PERF_MS = 3000;
+    private final Runnable perfTick = new Runnable() {
+        @Override public void run() {
+            if (!running || !drawerOpen) return;
+            Performance.sample(getContext(), () -> handler.post(() -> {
+                drawerDirty = true;
+                wake();
+            }));
+            handler.postDelayed(this, PERF_MS);
+        }
+    };
+
+    private boolean secondCard() {
+        return Prefs.performance() || Prefs.quotes() && HomeData.active().length > 0;
+    }
+
+    private String performanceText() {
+        Performance.Sample s = Performance.last;
+        return s == null ? Ui.tr("Performance") : Ui.tr("Performance") + ". " + Ui.tr("Memory") + " " + s.used + ". "
+                + Ui.tr("Processor") + " " + s.cpu;
+    }
+
+    private void drawPerformanceCard(Canvas c, RectF r) {
+        drawerCard(c, r);
+        float x = r.left + 34 * k, right = r.right - 34 * k;
+        c.drawText(Ui.tr("Performance"), x, r.top + 54 * k, cardTitle);
+        Performance.Sample s = Performance.last;
+        if (s == null) return;
+        meter(c, Ui.tr("Memory"), s.used, s.memory, x, right, r.top + 104 * k);
+        meter(c, Ui.tr("Processor"), s.cpu, s.processor, x, right, r.top + 170 * k);
+        c.drawText(Ui.tr("Free memory"), x, r.top + 236 * k, cardText);
+        c.drawText(s.free, right, r.top + 236 * k, pricePaint);
+        c.drawText(Ui.tr("This home screen"), x, r.top + 278 * k, cardText);
+        c.drawText(s.app, right, r.top + 278 * k, pricePaint);
+    }
+
+    private void meter(Canvas c, String label, String value, float part, float x, float right, float base) {
+        c.drawText(label, x, base, cardText);
+        c.drawText(value, right, base, pricePaint);
+        fill.setShader(null);
+        fill.setColor(Ui.alpha(drawerInk(1), 0.16f));
+        tmp.set(x, base + 12 * k, right, base + 22 * k);
+        c.drawRoundRect(tmp, 5 * k, 5 * k, fill);
+        if (part < 0) return;
+        fill.setColor(part > 0.85f ? DOWN_COLOR : UP_COLOR);
+        tmp.right = tmp.left + Math.max(10 * k, tmp.width() * part);
+        c.drawRoundRect(tmp, 5 * k, 5 * k, fill);
     }
 
     private void closeDrawer() {
@@ -2429,7 +2505,8 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = 0; i < drawerItems.size(); i++) if (i != top) drawDrawerTile(c, i);
         if (top >= 0) drawDrawerTile(c, top);
         if (Prefs.weather()) drawWeatherCard(c, weatherCard);
-        if (Prefs.quotes() && HomeData.active().length > 0) drawQuotesCard(c, quotesCard);
+        if (Prefs.performance()) drawPerformanceCard(c, quotesCard);
+        else if (secondCard()) drawQuotesCard(c, quotesCard);
     }
 
     /** Square drawer button: symbol and name; an input with no device is dimmed. Focused: white, with dark text. */
@@ -2660,7 +2737,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         boolean topChanged = aim(topFocus, !sheetOpen && zone == Z_TOP ? topIndex : -1, snap);
         heroChanged |= aim(cardFocus, !sheetOpen && zone == Z_CARDS ? cardIndex : -1, snap) | topChanged;
         heroChanged |= aim(cardOpen, cardIndex, snap);
-        float scrollTo = Math.max(0, cardIndex - 2);
+        float scrollTo = cardScrollFor(cardIndex);
         heroChanged |= cardScroll.target != scrollTo;
         cardScroll.target = scrollTo;
         if (snap) cardScroll.snap(scrollTo);
@@ -2671,7 +2748,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         heroChanged |= aim(watchFocus, !sheetOpen && zone == Z_WATCH ? watchIndex : -1, snap);
         updateTint();
         // The row scrolls so the focused card is at most the third one on screen.
-        float watchTo = Math.max(0, Math.min(watchIndex - 2, watching.size() - 3));
+        float watchTo = watchScrollFor(watchIndex);
         if (watchScroll.target != watchTo || snap) {
             heroChanged = true;
             if (snap) watchScroll.snap(watchTo); else watchScroll.target = watchTo;
@@ -3285,7 +3362,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     private int cardAt(float x, float y, boolean still) {
         int hit = hit(cardRects, x, y);
         if (hit < 0 || hit >= cards.size()) return -1;
-        return still && Math.max(0, hit - 2) != cardScroll.target ? -1 : hit;
+        return still && cardScrollFor(hit) != cardScroll.target ? -1 : hit;
     }
 
     /** The Continue Watching card under a point, if any (only the ones on screen; `still` as in cardAt). */
@@ -3295,7 +3372,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             watchRect(i, hitBox);
             if (hitBox.left > w || hitBox.right <= watchLeftEdge()) continue;
             if (!hitBox.contains(x, y)) continue;
-            return still && Math.max(0, Math.min(i - 2, watching.size() - 3)) != watchScroll.target ? -1 : i;
+            return still && watchScrollFor(i) != watchScroll.target ? -1 : i;
         }
         return -1;
     }
@@ -4368,7 +4445,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = shelfFirst; i < Math.min(shelf.size(), shelfFirst + shelfVisible); i++) out.add(a11yId(Z_SHELF, i));
         for (int i = 0; i < drawerItems.size(); i++) out.add(a11yId(Z_DRAWER, i));
         if (drawerOpen && Prefs.weather()) out.add(a11yId(WIDGETS, 0));
-        if (drawerOpen && Prefs.quotes() && HomeData.active().length > 0) out.add(a11yId(WIDGETS, 1));
+        if (drawerOpen && secondCard()) out.add(a11yId(WIDGETS, 1));
     }
 
     private String a11yText(int id) {
@@ -4405,7 +4482,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 }
                 return label(shelf, i);
             case Z_DRAWER: return label(drawerItems, i);
-            case WIDGETS: return i == 0 ? weatherText() : quotesText();
+            case WIDGETS: return i == 0 ? weatherText() : Prefs.performance() ? performanceText() : quotesText();
             case WATCH_NOTE: {
                 String note = continueMode() ? spokenWatchNote() : null;
                 return note == null ? "" : note;
@@ -4527,7 +4604,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         List<Integer> out = new ArrayList<>();
         if (!drawerOpen) return out;
         if (Prefs.weather()) out.add(0);
-        if (Prefs.quotes() && HomeData.active().length > 0) out.add(1);
+        if (secondCard()) out.add(1);
         return out;
     }
 
@@ -4711,12 +4788,22 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             }
         }
         Symbols.warmWeather(getContext(), 40 * k);
+        trailers = Prefs.trailers();
+        stageItem = null;
         heroDirty = statusDirty = true;
         layoutCards();
     }
 
     /** The cards side by side: the one at cardIndex wide, the others tall, sliding as `cardOpen` moves. */
     private void layoutCards() {
+        if (trailers) {
+            for (int i = 0; i < Recs.MAX_CARDS; i++) {
+                float x = (MARGIN + i * (SMALL_W + SMALL_GAP)) * k;
+                cardRects[i].set(x, SMALL_TOP * k, x + SMALL_W * k, (SMALL_TOP + SMALL_H) * k);
+                snap(cardRects[i]);
+            }
+            return;
+        }
         float top = L_CARDS_TOP * k, ch = L_CARD_H * k, g = L_CARD_GAP * k, tall = L_TALL_W * k;
         float wide = (CONTENT_R - MARGIN) * k - 2 * tall - 2 * g, x = MARGIN * k - cardScroll.value * (tall + g);
         for (int i = 0; i < Recs.MAX_CARDS; i++) {
@@ -4876,6 +4963,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Card i's place on screen (without its focus growth), scrolled with the row. */
     private void watchRect(int i, RectF out) {
+        if (trailers) {
+            float x = (MARGIN + (i - watchScroll.value) * (SMALL_W + SMALL_GAP)) * k;
+            out.set(x, SMALL_TOP * k, x + SMALL_W * k, (SMALL_TOP + SMALL_H) * k);
+            return;
+        }
         float step = (WatchArt.W + WATCH_GAP) * k;
         float x = MARGIN * k + i * step - watchScroll.value * step, y = L_CARDS_TOP * k;
         out.set(x, y, x + WatchArt.W * k, y + WatchArt.H * k);
@@ -4908,6 +5000,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
     }
 
     private void drawWatchRow(Canvas c) {
+        if (trailers && !watching.isEmpty()) {
+            drawStage(c);
+            return;
+        }
         if (watching.isEmpty()) {
             if (!watchLoaded) return;   // not read yet: saying "nothing" now could be wrong
             String text = emptyWatchText();
@@ -5423,6 +5519,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         titleRight = MARGIN * k + lTitle.measureText(hello);
         if (!picksMode()) {
             if (continueMode()) drawWatchRow(c);
+            if (trailers && continueMode()) return;   // the stage takes that room
             if (HomeData.coinCount() > 0 || playingTab != null) drawQuotes(c);
             return;
         }
@@ -5450,6 +5547,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
             if (i == tab) lTabOn.setColor(blend(tone(L_INK, WHITE), L_INK, focus));   // always dark on the white pill
             c.drawText(tabs()[i], r.centerX() - p.measureText(tabs()[i]) / 2, r.centerY() + Ui.halfCap(p), p);
         }
+        if (trailers) {
+            drawStage(c);
+            return;
+        }
         layoutCards();
         int top = -1;
         int slots = cardSlots;   // the others aren't drawn: at 3, no card peeks in at the right edge
@@ -5457,6 +5558,211 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         for (int i = 0; i < slots; i++) if (i != top) drawLightCard(c, i);
         if (top >= 0) drawLightCard(c, top);
         if (HomeData.coinCount() > 0 || playingTab != null) drawQuotes(c);
+    }
+
+    // MARK: - Trailer on top
+
+    private float cardScrollFor(int i) {
+        return trailers ? 0 : Math.max(0, i - 2);
+    }
+
+    private float watchScrollFor(int i) {
+        int shown = trailers ? SMALL_SHOWN : 3;
+        return Math.max(0, Math.min(i - (shown - 1), watching.size() - shown));
+    }
+
+    /** What the stage shows: the selected card, also while the focus is elsewhere. */
+    private Object selected() {
+        if (picksMode()) return cardIndex < cards.size() ? cards.get(cardIndex) : null;
+        if (continueMode()) return watchIndex < watching.size() ? watching.get(watchIndex) : null;
+        return null;
+    }
+
+    /** The one whose trailer may play: the focused card, with nothing over the home screen. */
+    private Object trailerTarget() {
+        if (!trailers || !running || sheetOpen || drawerOpen || menuOpen || reordering || appMenu != null || recentsOpen()) return null;
+        return zone == Z_CARDS && picksMode() || zone == Z_WATCH && continueMode() ? selected() : null;
+    }
+
+    private void trailerSync() {
+        Object now = trailerTarget();
+        if (now == trailerWanted) return;
+        trailerWanted = now;
+        handler.removeCallbacks(trailerStart);
+        handler.removeCallbacks(trailerLookup);
+        trailer.stop();
+        if (now == null) return;
+        handler.postDelayed(trailerLookup, TRAILER_LOOKUP_MS);
+        handler.postDelayed(trailerStart, TRAILER_MS);
+    }
+
+    private void stopTrailer() {
+        trailerWanted = null;
+        handler.removeCallbacks(trailerStart);
+        handler.removeCallbacks(trailerLookup);
+        if (trailer != null) trailer.stop();
+    }
+
+    private static String extraKey(Object item) {
+        return item instanceof Recs.Pick ? Recs.key((Recs.Pick) item) : "name:" + ((WatchNext.Item) item).title;
+    }
+
+    private final Runnable trailerLookup = new Runnable() {
+        @Override public void run() {
+            final Object item = trailerWanted;
+            if (item == null || extras.containsKey(extraKey(item))) return;
+            final String key = extraKey(item);
+            final Recs.Pick p = item instanceof Recs.Pick ? (Recs.Pick) item : null;
+            final String name = p == null ? ((WatchNext.Item) item).title : p.title;
+            LOADER.execute(() -> {
+                Recs.Extra found;
+                try {
+                    // Plex's titles (a negative id) are searched by name, as what was being watched.
+                    found = recs.extra(p == null || p.id <= 0 ? null : p.kind, p == null ? 0 : p.id, name);
+                } catch (java.io.IOException | org.json.JSONException | RuntimeException e) {
+                    AppLog.w("trailer lookup: " + e.getMessage());
+                    return;
+                }
+                final Recs.Extra e = found;
+                handler.post(() -> {
+                    extras.put(key, e);
+                    if (stageItem != item) return;
+                    stageItem = null;   // the synopsis came
+                    heroDirty = true;
+                    wake();
+                });
+            });
+        }
+    };
+
+    private final Runnable trailerStart = new Runnable() {
+        @Override public void run() {
+            Object item = trailerWanted;
+            if (item == null || item != trailerTarget()) return;
+            Recs.Extra e = extras.get(extraKey(item));
+            if (e == null) {   // still asking TMDB: look again shortly, a few times at most
+                if (++trailerTries < 8) handler.postDelayed(this, 500);
+                return;
+            }
+            trailerTries = 0;
+            if (e.video.isEmpty()) return;
+            trailer.play(e.video, Math.round(V_LEFT * k) + burnX, Math.round(V_TOP * k) + burnY,
+                    Math.round(V_W * k), Math.round(V_H * k));
+        }
+    };
+    private int trailerTries;
+
+    private void prepareStage(Object item) {
+        stageItem = item;
+        stageGen = Ui.generation;
+        stageExtra = item == null ? null : extras.get(extraKey(item));
+        String title, meta, overview = stageExtra == null ? "" : stageExtra.overview;
+        if (item instanceof Recs.Pick) {
+            Recs.Pick p = (Recs.Pick) item;
+            title = p.title;
+            meta = p.meta == null ? "" : p.meta;
+            if (p.overview != null && !p.overview.isEmpty()) overview = p.overview;
+        } else {
+            WatchNext.Item it = (WatchNext.Item) item;
+            title = it.title;
+            StringBuilder b = new StringBuilder(it.app == null ? "" : it.app);
+            if (it.episode != null) b.append(b.length() > 0 ? " · " : "").append(it.episode);
+            String left = timeLeft(it);
+            if (left != null) b.append(b.length() > 0 ? " · " : "").append(left);
+            meta = b.toString();
+        }
+        float width = STAGE_TEXT_W * k;
+        stageTitle = TextUtils.ellipsize(title, stageTitlePaint, width, TextUtils.TruncateAt.END).toString();
+        stageMeta = TextUtils.ellipsize(meta, stageBody, width, TextUtils.TruncateAt.END).toString();
+        stageText = overview.isEmpty() ? null : StaticLayout.Builder
+                .obtain(overview, 0, overview.length(), stageBody, Math.max(1, Math.round(width)))
+                .setMaxLines(4).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(0, 1.15f).build();
+    }
+
+    /** The selected title (name, details, synopsis and picture, where the trailer plays) over the row of small cards. */
+    private void drawStage(Canvas c) {
+        Object item = selected();
+        if (item == null) return;
+        if (item != stageItem || stageGen != Ui.generation) prepareStage(item);
+        float x = MARGIN * k;
+        stageTitlePaint.setColor(lCardTitle.getColor());
+        c.drawText(stageTitle, x, 318 * k, stageTitlePaint);
+        stageBody.setColor(lCardMeta.getColor());
+        c.drawText(stageMeta, x, 366 * k, stageBody);
+        if (stageText != null) {
+            c.save();
+            c.translate(x, 392 * k);
+            stageText.draw(c);
+            c.restore();
+        }
+        videoRect.set(V_LEFT * k, V_TOP * k, CONTENT_R * k, (V_TOP + V_H) * k);
+        stageImage(c, item, videoRect, 18 * k);
+        boolean picks = item instanceof Recs.Pick;
+        int n = picks ? Math.min(cards.size(), SMALL_SHOWN) : watching.size();
+        int top = -1;
+        Spring[] focus = picks ? cardFocus : watchFocus;
+        for (int i = 0; i < n; i++) if (focus[i].value > 0.02f && (top < 0 || focus[i].value > focus[top].value)) top = i;
+        c.save();
+        c.clipRect(watchLeftEdge(), 0, w + bleed, h);   // cards scrolled past the margin leave no sliver
+        for (int i = 0; i < n; i++) if (i != top) drawSmallCard(c, i, picks);
+        if (top >= 0) drawSmallCard(c, top, picks);
+        c.restore();
+    }
+
+    private void stageImage(Canvas c, Object item, RectF into, float r) {
+        if (item instanceof Recs.Pick) {
+            Backdrop b = recs.backdrop((Recs.Pick) item);
+            if (b != null && b.wide != null) {
+                coverImage(c, b.wide, b.wideShader, into, r, 1);
+                return;
+            }
+        } else {
+            WatchNext.Item it = (WatchNext.Item) item;
+            Bitmap img = watchArt.get(it.pictureUri, it.pictureKey, it.bannerKey, it.pkg);
+            if (img != null) {
+                coverImage(c, img, watchArt.shader(img), into, r, 1);
+                return;
+            }
+        }
+        fill.setShader(null);
+        fill.setColor(tone(0xFFDADADF, 0xFF2C2C2E));
+        c.drawRoundRect(into, r, r, fill);
+    }
+
+    private void drawSmallCard(Canvas c, int i, boolean picks) {
+        if (picks) cell.set(cardRects[i]);
+        else watchRect(i, cell);
+        if (cell.left > w + bleed || cell.right <= watchLeftEdge()) return;
+        float v = (picks ? cardFocus : watchFocus)[i].value, f = Ui.clamp(v), s = 1 + 0.07f * v;
+        float cx = cell.centerX(), cy = cell.centerY(), bw = cell.width() * s, bh = cell.height() * s, r = 14 * k;
+        float textLeft = cell.left, textTop = cell.bottom;
+        cell.set(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2);
+        Object item = picks ? cards.get(i) : watching.get(i);
+        stageImage(c, item, cell, r);
+        if (!picks) {
+            float progress = watching.get(i).progress();
+            if (progress >= 0) {
+                fill.setShader(null);
+                fill.setColor(0x73000000);
+                tmp.set(cell.left + 12 * k, cell.bottom - 16 * k, cell.right - 12 * k, cell.bottom - 10 * k);
+                c.drawRoundRect(tmp, 3 * k, 3 * k, fill);
+                fill.setColor(0xF2FFFFFF);
+                tmp.right = tmp.left + Math.max(6 * k, tmp.width() * progress);
+                c.drawRoundRect(tmp, 3 * k, 3 * k, fill);
+            }
+        }
+        if (f > 0.01f) {
+            fill.setShader(null);
+            fill.setStyle(Paint.Style.STROKE);
+            fill.setStrokeWidth(4 * k);
+            fill.setColor(Ui.alpha(lCardTitle.getColor() | 0xFF000000, f));
+            c.drawRoundRect(cell, r, r, fill);
+            fill.setStyle(Paint.Style.FILL);
+        }
+        fitPaint.set(lCardMeta);
+        String title = picks ? cards.get(i).title : watching.get(i).title;
+        c.drawText(TextUtils.ellipsize(title, fitPaint, SMALL_W * k, TextUtils.TruncateAt.END).toString(),
+                textLeft, textTop + 40 * k, lCardMeta);
     }
 
     private boolean picksOn() {

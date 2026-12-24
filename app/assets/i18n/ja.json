@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}、コード {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} が出ました：もう一度ビルドしてください",
- "← → to move · OK to drop · Back to cancel": "← → 移動 · OK 配置 · 戻る キャンセル"
+ "← → to move · OK to drop · Back to cancel": "← → 移動 · OK 配置 · 戻る キャンセル",
+ "Trailer on top": "上部に予告編",
+ "Performance": "パフォーマンス",
+ "Memory": "メモリ",
+ "Processor": "プロセッサ",
+ "This home screen": "このホーム画面"
 }

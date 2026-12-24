@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}, code {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "La {version} est sortie : recompilez-la",
- "← → to move · OK to drop · Back to cancel": "← → déplacer · OK déposer · Retour annuler"
+ "← → to move · OK to drop · Back to cancel": "← → déplacer · OK déposer · Retour annuler",
+ "Trailer on top": "Bande-annonce en haut",
+ "Performance": "Performances",
+ "Memory": "Mémoire",
+ "Processor": "Processeur",
+ "This home screen": "Cet écran d’accueil"
 }

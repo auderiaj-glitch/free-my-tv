@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}, kod {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} çıktı: yeniden derleyin",
- "← → to move · OK to drop · Back to cancel": "← → taşı · OK bırak · Geri iptal"
+ "← → to move · OK to drop · Back to cancel": "← → taşı · OK bırak · Geri iptal",
+ "Trailer on top": "Üstte fragman",
+ "Performance": "Performans",
+ "Memory": "Bellek",
+ "Processor": "İşlemci",
+ "This home screen": "Bu ana ekran"
 }

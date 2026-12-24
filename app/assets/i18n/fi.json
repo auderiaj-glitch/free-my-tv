@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}, koodi {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} on julkaistu: rakenna se uudelleen",
- "← → to move · OK to drop · Back to cancel": "← → siirrä · OK pudota · Takaisin peruuta"
+ "← → to move · OK to drop · Back to cancel": "← → siirrä · OK pudota · Takaisin peruuta",
+ "Trailer on top": "Traileri ylhäällä",
+ "Performance": "Suorituskyky",
+ "Memory": "Muisti",
+ "Processor": "Suoritin",
+ "This home screen": "Tämä aloitusnäyttö"
 }

@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}, cod {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "A apărut {version}: compilează din nou",
- "← → to move · OK to drop · Back to cancel": "← → mută · OK plasează · Înapoi anulează"
+ "← → to move · OK to drop · Back to cancel": "← → mută · OK plasează · Înapoi anulează",
+ "Trailer on top": "Trailer sus",
+ "Performance": "Performanță",
+ "Memory": "Memorie",
+ "Processor": "Procesor",
+ "This home screen": "Acest ecran de pornire"
 }

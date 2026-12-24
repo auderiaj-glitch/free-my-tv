@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}, код {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Вышла {version}: соберите заново",
- "← → to move · OK to drop · Back to cancel": "← → — переместить · OK — оставить · Назад — отмена"
+ "← → to move · OK to drop · Back to cancel": "← → — переместить · OK — оставить · Назад — отмена",
+ "Trailer on top": "Трейлер сверху",
+ "Performance": "Производительность",
+ "Memory": "Память",
+ "Processor": "Процессор",
+ "This home screen": "Этот главный экран"
 }

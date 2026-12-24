@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}, kód {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "Vyšla verzia {version}: zostavte ju znova",
- "← → to move · OK to drop · Back to cancel": "← → presunúť · OK umiestniť · Späť zrušiť"
+ "← → to move · OK to drop · Back to cancel": "← → presunúť · OK umiestniť · Späť zrušiť",
+ "Trailer on top": "Trailer hore",
+ "Performance": "Výkon",
+ "Memory": "Pamäť",
+ "Processor": "Procesor",
+ "This home screen": "Táto domovská obrazovka"
 }

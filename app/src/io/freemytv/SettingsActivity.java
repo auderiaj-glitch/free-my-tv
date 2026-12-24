@@ -1209,15 +1209,15 @@ public class SettingsActivity extends Activity {
         }
 
         private String[] picksLabels() {
-            return Trakt.available() ? new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime"), "Trakt"}
-                    : new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime")};
+            return Trakt.available() ? new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime"), Ui.tr("Trailer on top"), "Trakt"}
+                    : new String[] {Ui.tr("Picks per tab"), Ui.tr("Picks from"), Ui.tr("Cartoons and anime"), Ui.tr("Trailer on top")};
         }
 
         private String[] picksValues() {
             String from = someServicesOff ? Ui.tr("services|Some") : Ui.tr("services|All");
             String animation = onOff(!Prefs.hideAnimation());
-            return Trakt.available() ? new String[] {String.valueOf(Prefs.cards()), from, animation, traktValue()}
-                    : new String[] {String.valueOf(Prefs.cards()), from, animation};
+            return Trakt.available() ? new String[] {String.valueOf(Prefs.cards()), from, animation, onOff(Prefs.trailers()), traktValue()}
+                    : new String[] {String.valueOf(Prefs.cards()), from, animation, onOff(Prefs.trailers())};
         }
 
         /** The Quotes widget's screen: the widget on or off, then one row per coin (the Dollar only where it can show). */
@@ -1229,7 +1229,7 @@ public class SettingsActivity extends Activity {
         /** No quotes widget, nowhere to show prices: the coins read as off (and stay locked) until it is back on. */
         private String[] quotesValues() {
             String[] v = new String[quotesLabels().length];
-            v[0] = onOff(Prefs.quotes());
+            v[0] = Prefs.performance() ? Ui.tr("Performance") : onOff(Prefs.quotes());
             for (int k = 0; k < v.length - 1; k++) {
                 v[k + 1] = !Prefs.quotes() || !Prefs.coin(k) ? Ui.tr("Off")
                         : HomeData.unitUsd(k) ? Ui.tr("On, in dollars") : Ui.tr("On");
@@ -1239,6 +1239,7 @@ public class SettingsActivity extends Activity {
 
         /** The Quotes widget's row in Home Settings: Off, or the coins it shows (BTC · ETH…, "$" for one in dollars). */
         private String quotesValue() {
+            if (Prefs.performance()) return Ui.tr("Performance");
             if (!Prefs.quotes()) return Ui.tr("Off");
             StringBuilder b = new StringBuilder();
             for (int k = 0; k < quotesLabels().length - 1; k++) {
@@ -1252,7 +1253,7 @@ public class SettingsActivity extends Activity {
 
         /** The Trakt row on the Picks screen (the last one), only with a Trakt API app in config.properties; else -1. */
         private static int traktRow() {
-            return Trakt.available() ? 3 : -1;
+            return Trakt.available() ? 4 : -1;
         }
 
         private String traktValue() {
@@ -1748,12 +1749,17 @@ public class SettingsActivity extends Activity {
                     Prefs.setCards(3 + (n + dir + span) % span);
                 } else if (focus == 2) {
                     Prefs.setHideAnimation(!Prefs.hideAnimation());
+                } else if (focus == 3) {
+                    Prefs.setTrailers(!Prefs.trailers());
                 }
                 return;
             }
             if (screen == QUOTES) {
                 if (focus == 0) {
-                    Prefs.setQuotes(!Prefs.quotes());
+                    // Quotes, Performance, Off.
+                    int at = Prefs.performance() ? 1 : Prefs.quotes() ? 0 : 2, to = (at + dir + 3) % 3;
+                    Prefs.setPerformance(to == 1);
+                    if (to != 1) Prefs.setQuotes(to == 0);
                 } else {
                     int coin = focus - 1;
                     // A coin row has three values: Off, on in the TV's currency, on in dollars (#486). Dollars are not

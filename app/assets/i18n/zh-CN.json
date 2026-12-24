@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url},代码 {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} 已发布：请重新构建",
- "← → to move · OK to drop · Back to cancel": "← → 移动 · OK 放置 · 返回 取消"
+ "← → to move · OK to drop · Back to cancel": "← → 移动 · OK 放置 · 返回 取消",
+ "Trailer on top": "顶部播放预告片",
+ "Performance": "性能",
+ "Memory": "内存",
+ "Processor": "处理器",
+ "This home screen": "本主屏幕"
 }

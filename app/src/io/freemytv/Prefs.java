@@ -255,6 +255,7 @@ final class Prefs {
 
     /** Picks per tab on the home screen: 3 (as it always was) up to Recs.MAX_CARDS. */
     static int cards() {
+        if (trailers()) return Recs.MAX_CARDS;   // the small cards under the trailer all fit
         return Math.max(3, Math.min(Recs.MAX_CARDS, sp().getInt("cards", 3)));
     }
 
@@ -461,8 +462,16 @@ final class Prefs {
     static boolean homeAssistant() { return sp().getBoolean("homeAssistant", false); }
     static void setHomeAssistant(boolean on) { put("homeAssistant", on); }
 
-    static boolean quotes() { return sp().getBoolean("quotes", Config.SHOW_CRYPTO); }
+    static boolean quotes() { return !performance() && sp().getBoolean("quotes", Config.SHOW_CRYPTO); }
     static void setQuotes(boolean on) { put("quotes", on); }
+
+    /** The trailer on top of the home screen, with a row of small cards under it (Home Settings > Picks). */
+    static boolean trailers() { return sp().getBoolean("trailers", true); }
+    static void setTrailers(boolean on) { put("trailers", on); }
+
+    /** The drawer's second card shows memory and processor instead of the quotes, which are then off. */
+    static boolean performance() { return sp().getBoolean("performance", true); }
+    static void setPerformance(boolean on) { put("performance", on); }
 
     /** Your photos (Photos, sent from a computer) on the screensaver and behind the home screen, once imported. */
     static boolean photos() { return sp().getBoolean("photos", true); }

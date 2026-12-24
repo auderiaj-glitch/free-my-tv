@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}, kode {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} er ute: bygg den på nytt",
- "← → to move · OK to drop · Back to cancel": "← → flytt · OK slipp · Tilbake avbryt"
+ "← → to move · OK to drop · Back to cancel": "← → flytt · OK slipp · Tilbake avbryt",
+ "Trailer on top": "Trailer øverst",
+ "Performance": "Ytelse",
+ "Memory": "Minne",
+ "Processor": "Prosessor",
+ "This home screen": "Denne startskjermen"
 }

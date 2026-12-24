@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}, code {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "{version} is uit: bouw hem opnieuw",
- "← → to move · OK to drop · Back to cancel": "← → verplaatsen · OK neerzetten · Terug annuleren"
+ "← → to move · OK to drop · Back to cancel": "← → verplaatsen · OK neerzetten · Terug annuleren",
+ "Trailer on top": "Trailer bovenaan",
+ "Performance": "Prestaties",
+ "Memory": "Geheugen",
+ "Processor": "Processor",
+ "This home screen": "Dit startscherm"
 }

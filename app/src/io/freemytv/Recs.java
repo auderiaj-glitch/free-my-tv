@@ -56,6 +56,7 @@ final class Recs {
         String tag;             // Trakt: "Up next: S2 E5", "On your watchlist"…, first in the meta; else null
         int mine;               // Trakt: PROGRESS, LIKED (watchlist, recommended) or 0 (TMDB's)
         boolean detailed;
+        String overview = "";   // the synopsis shown beside the trailer
         java.io.File photo;     // one of your own photos (Photos): no title, no caption
     }
 
@@ -75,7 +76,7 @@ final class Recs {
     /** How often Trakt is asked whether the account changed (marked watched, the watchlist): one small request. */
     private static final long TRAKT_EVERY = 10 * 60_000L;
     /** Bump when what is saved for each title changes (the saved list is discarded and fetched again). */
-    private static final int CACHE_VERSION = 6;   // 6: lists of up to POOL + TRAKT_MAX
+    private static final int CACHE_VERSION = 7;   // 7: synopses; 6: lists of up to POOL + TRAKT_MAX
     /** TMDB's titles in the list (trending, then the new releases), as on main. */
     private static final int POOL = 24;
     /** Trakt's titles in the list: about what the tabs show of them (now(): up to 2 in 5 in progress, 3 in 5 liked). */
@@ -1006,6 +1007,55 @@ final class Recs {
         return true;
     }
 
+    /** What the top of the home screen shows for a title: its synopsis and its trailer's YouTube id ("" for none). */
+    static final class Extra {
+        String overview = "", video = "";
+    }
+
+    /**
+     * Asks TMDB, off the main thread. A pick comes with its kind and id; what was being watched only with its name, so
+     * that is searched first.
+     */
+    Extra extra(String kind, int id, String name) throws IOException, org.json.JSONException {
+        Extra out = new Extra();
+        if (kind == null || id <= 0) {
+            if (name == null || name.isEmpty()) return out;
+            JSONArray found = get("/search/multi?language=" + lang() + "&query=" + URLEncoder.encode(name, "UTF-8"))
+                    .optJSONArray("results");
+            JSONObject hit = null;
+            for (int i = 0; found != null && i < found.length() && hit == null; i++) {
+                JSONObject o = found.getJSONObject(i);
+                String type = o.optString("media_type");
+                if (type.equals("movie") || type.equals("tv")) hit = o;
+            }
+            if (hit == null) return out;
+            kind = hit.optString("media_type");
+            id = hit.optInt("id");
+            out.overview = hit.optString("overview", "");
+        }
+        out.video = video(kind, id, lang());
+        if (out.video.isEmpty() && !lang().equals("en-US")) out.video = video(kind, id, "en-US");
+        return out;
+    }
+
+    /** The best YouTube video in that language: an official trailer, then any trailer, then a teaser. */
+    private String video(String kind, int id, String language) throws IOException, org.json.JSONException {
+        JSONArray list = get("/" + kind + "/" + id + "/videos?language=" + language).optJSONArray("results");
+        String best = "";
+        int score = 0;
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject v = list.getJSONObject(i);
+            if (!"YouTube".equals(v.optString("site"))) continue;
+            String type = v.optString("type");
+            int s = type.equals("Trailer") ? v.optBoolean("official") ? 3 : 2 : type.equals("Teaser") ? 1 : 0;
+            if (s > score) {
+                score = s;
+                best = v.optString("key");
+            }
+        }
+        return best;
+    }
+
     /** Language of titles and genres (TMDB's "fr-FR", "zh-CN"…); the services come from the region. */
     private static String lang() {
         String lang = Ui.language;
@@ -1094,6 +1144,7 @@ final class Recs {
         JSONObject o = get("/" + p.kind + "/" + p.id
                 + "?language=" + lang() + "&append_to_response=watch/providers,images" + (Config.OPEN_IN_STREMIO ? ",external_ids" : "") + "&include_image_language=null," + Ui.language.replaceAll("-.*", "") + ",en");
         p.title = title(p, o);
+        p.overview = o.optString("overview", "");
         String poster = o.optString("poster_path", "");
         if (!poster.isEmpty() && !"null".equals(poster)) p.poster = poster;
         String best = bestBackdrop(o.optJSONObject("images"));
@@ -1598,7 +1649,7 @@ final class Recs {
             for (Pick p : picks) {
                 a.put(new JSONObject().put("id", p.id).put("kind", p.kind).put("title", p.title).put("backdrop", p.backdrop)
                         .put("poster", p.poster == null ? "" : p.poster).put("link", p.link == null ? "" : p.link)
-                        .put("meta", p.meta).put("app", p.app == null ? "" : p.app).put("pkg", p.pkg == null ? "" : p.pkg)
+                        .put("meta", p.meta).put("overview", p.overview).put("app", p.app == null ? "" : p.app).put("pkg", p.pkg == null ? "" : p.pkg)
                         .put("servicePkg", p.servicePkg == null ? "" : p.servicePkg)
                         .put("tag", p.tag == null ? "" : p.tag).put("mine", p.mine).put("detailed", p.detailed));
             }
@@ -1628,6 +1679,7 @@ final class Recs {
             p.poster = o.optString("poster");
             p.link = o.optString("link").isEmpty() ? null : o.optString("link");
             p.meta = o.optString("meta");
+            p.overview = o.optString("overview");
             p.app = o.optString("app").isEmpty() ? null : o.optString("app");
             p.pkg = o.optString("pkg").isEmpty() ? null : o.optString("pkg");
             p.servicePkg = o.optString("servicePkg").isEmpty() ? null : o.optString("servicePkg");

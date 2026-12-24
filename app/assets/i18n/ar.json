@@ -624,5 +624,10 @@
  "{url}, code {code}": "{url}، الرمز {code}",
  "{user} · {server}": "{user} · {server}",
  "{version} is out: build it again": "صدر الإصدار {version}: أعد بناء التطبيق",
- "← → to move · OK to drop · Back to cancel": "← → للنقل · OK للإفلات · الرجوع للإلغاء"
+ "← → to move · OK to drop · Back to cancel": "← → للنقل · OK للإفلات · الرجوع للإلغاء",
+ "Trailer on top": "الإعلان في الأعلى",
+ "Performance": "الأداء",
+ "Memory": "الذاكرة",
+ "Processor": "المعالج",
+ "This home screen": "هذه الشاشة الرئيسية"
 }
