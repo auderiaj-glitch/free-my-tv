@@ -41,6 +41,12 @@ jobs:
             if ! printf '%s' "$text" | base64 -d > "$RUNNER_TEMP/release.p12"; then
               echo "::error::FREEMYTV_KEYSTORE_B64 is not base64."; exit 1
             fi
+            # A PKCS12 file says its own length in its first bytes: anything after it isn't the key.
+            head="$(od -An -tx1 -N4 "$RUNNER_TEMP/release.p12" | tr -d ' \n')"
+            echo "key header: $head"
+            case "$head" in
+              3082*) truncate -s $(( 16#${head:4:4} + 4 )) "$RUNNER_TEMP/release.p12" ;;
+            esac
             echo "key file: $(stat -c %s "$RUNNER_TEMP/release.p12") bytes, id $(sha256sum "$RUNNER_TEMP/release.p12" | cut -c1-8)"
             pass="$(printf '%s' "$KEYSTORE_PASS" | tr -d ' \t\r\n')"
             if ! KSPASS="$pass" keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/release.p12" \
