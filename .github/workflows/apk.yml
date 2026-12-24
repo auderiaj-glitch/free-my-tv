@@ -35,10 +35,19 @@ jobs:
           rm -f config.properties FreeMyTV.apk
           if [ -n "$KEYSTORE_B64" ]; then
             text="$(printf '%s' "$KEYSTORE_B64" | tr -d ' \t\r\n')"
-            if ! printf '%s' "$text" | base64 -d > "$RUNNER_TEMP/release.p12" 2>/dev/null || [ "${#text}" -lt 1000 ]; then
-              echo "::error::FREEMYTV_KEYSTORE_B64 is not the whole content of chave-base64.txt (${#text} characters)."
+            other="$(printf '%s' "$text" | tr -d 'A-Za-z0-9+/=' | wc -c)"
+            echo "key text: ${#text} characters, $other that don't belong"
+            while [ $(( ${#text} % 4 )) -ne 0 ]; do text="$text="; done
+            if ! printf '%s' "$text" | base64 -d > "$RUNNER_TEMP/release.p12"; then
+              echo "::error::FREEMYTV_KEYSTORE_B64 is not base64."; exit 1
+            fi
+            pass="$(printf '%s' "$KEYSTORE_PASS" | tr -d ' \t\r\n')"
+            if ! KSPASS="$pass" keytool -list -storetype PKCS12 -keystore "$RUNNER_TEMP/release.p12" \
+                -storepass:env KSPASS > "$RUNNER_TEMP/list.txt" 2>&1; then
+              echo "::error::The key doesn't open with FREEMYTV_KEYSTORE_PASS: $(head -c 200 "$RUNNER_TEMP/list.txt")"
               exit 1
             fi
+            KEYSTORE_PASS="$pass"
             export FREEMYTV_KEYSTORE="$RUNNER_TEMP/release.p12" FREEMYTV_KEYSTORE_PASS="$KEYSTORE_PASS"
           else
             echo "::warning::No signing secrets: this APK has a one-off key."
