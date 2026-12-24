@@ -34,12 +34,14 @@ final class Trailer {
         this.above = above;
     }
 
-    static boolean roomFor(Context c) {
+    private static boolean roomFor(Context c) {
         ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
         if (am == null) return false;
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(m);
-        return !m.lowMemory && m.availMem >= MIN_FREE;
+        boolean room = !m.lowMemory && m.availMem >= MIN_FREE;
+        AppLog.w("trailer: " + (m.availMem >> 20) + " MB free" + (room ? "" : ", not enough"));
+        return room;
     }
 
     void play(String videoId, int left, int top, int width, int height) {
@@ -71,8 +73,9 @@ final class Trailer {
             v.setWebChromeClient(new WebChromeClient() {
                 @Override public void onReceivedTitle(WebView view, String title) {
                     if (view != web) return;
+                    if (title != null && (title.equals("play") || title.startsWith("stop"))) AppLog.w("trailer: " + title);
                     if ("play".equals(title)) view.animate().alpha(1).setDuration(300);
-                    else if ("stop".equals(title)) view.post(() -> { if (view == web) stop(); });
+                    else if (title != null && title.startsWith("stop")) view.post(() -> { if (view == web) stop(); });
                 }
             });
             web = v;
@@ -109,6 +112,6 @@ final class Trailer {
                 + "playerVars:{autoplay:1,mute:1,controls:0,rel:0,playsinline:1,fs:0,disablekb:1,origin:'" + ORIGIN + "'},"
                 + "events:{onReady:function(e){e.target.mute();e.target.playVideo()},"
                 + "onStateChange:function(e){if(e.data==1)document.title='play';if(e.data==0)document.title='stop'},"
-                + "onError:function(){document.title='stop'}}})}</script>";
+                + "onError:function(e){document.title='stop, player error '+e.data}}})}</script>";
     }
 }

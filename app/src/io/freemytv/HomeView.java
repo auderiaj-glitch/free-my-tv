@@ -5578,10 +5578,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         return null;
     }
 
-    /** The one whose trailer may play: the focused card, with nothing over the home screen. */
+    /** The one whose trailer may play: the title on the stage, wherever the focus is, with nothing over the home screen. */
     private Object trailerTarget() {
         if (!trailers || !running || sheetOpen || drawerOpen || menuOpen || reordering || appMenu != null || recentsOpen()) return null;
-        return zone == Z_CARDS && picksMode() || zone == Z_WATCH && continueMode() ? selected() : null;
+        return selected();
     }
 
     private void trailerSync() {
@@ -5591,6 +5591,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         handler.removeCallbacks(trailerStart);
         handler.removeCallbacks(trailerLookup);
         trailer.stop();
+        trailerTries = 0;
         if (now == null) return;
         handler.postDelayed(trailerLookup, TRAILER_LOOKUP_MS);
         handler.postDelayed(trailerStart, TRAILER_MS);
@@ -5645,7 +5646,10 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
                 return;
             }
             trailerTries = 0;
-            if (e.video.isEmpty()) return;
+            if (e.video.isEmpty()) {
+                AppLog.w("trailer: TMDB has none for this title");
+                return;
+            }
             trailer.play(e.video, Math.round(V_LEFT * k) + burnX, Math.round(V_TOP * k) + burnY,
                     Math.round(V_W * k), Math.round(V_H * k));
         }
